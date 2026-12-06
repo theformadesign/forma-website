@@ -211,6 +211,7 @@
 </script>
 
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/portfolio.css?v=20261205-portfolio">
 <style>
   * { margin: 0; padding: 0; box-sizing: border-box; }
 
@@ -1562,26 +1563,15 @@
 
 <!-- WORK PAGE -->
 <div class="page" id="page-work">
-  <section class="hero" aria-labelledby="work-page-heading">
-    <h1 id="work-page-heading" class="hero-mega-overflow">work</h1>
-    <div class="hero-subline" aria-label="It really speaks for itself.">
-      <span>It</span><span>really</span><span>speaks</span><span>for</span><span>itself.</span>
-    </div>
-    <div class="hero-scroll" aria-hidden="true">Scroll ↓</div>
-  </section>
-
-  <section aria-label="All design projects by Forma Design Studio">
-    <div class="container">
-      <div class="work-grid" id="work-projects-grid" role="list">
-        <div class="work-card work-card-1" role="listitem"><div class="work-bg"></div><div class="work-name"><span class="work-arrow" aria-hidden="true">→</span> Raspberry Potion</div></div>
-        <div class="work-card work-card-2" role="listitem"><div class="work-bg"></div><div class="work-name"><span class="work-arrow" aria-hidden="true">→</span> Studio Identity</div></div>
-        <div class="work-card work-card-3" role="listitem"><div class="work-bg"></div><div class="work-name"><span class="work-arrow" aria-hidden="true">→</span> Founder Brand</div></div>
-        <div class="work-card work-card-4" role="listitem"><div class="work-bg"></div><div class="work-name"><span class="work-arrow" aria-hidden="true">→</span> Summer Campaign</div></div>
-        <div class="work-card work-card-5" role="listitem"><div class="work-bg"></div><div class="work-name"><span class="work-arrow" aria-hidden="true">→</span> Tech Startup</div></div>
-        <div class="work-card work-card-6" role="listitem"><div class="work-bg"></div><div class="work-name"><span class="work-arrow" aria-hidden="true">→</span> Artisan Foods</div></div>
-      </div>
-    </div>
-  </section>
+  <main class="forma-work portfolio-shell" aria-labelledby="work-page-heading">
+    <header class="portfolio-intro">
+      <h1 id="work-page-heading">Selected work<span>.</span></h1>
+      <p>Brand identities, packaging, websites and campaigns by FORMA Design Studio.</p>
+    </header>
+    <div class="portfolio-filters" id="work-filters" role="group" aria-label="Filter projects by category" hidden></div>
+    <p class="portfolio-message" id="work-status" role="status">Loading projects…</p>
+    <div class="portfolio-grid" id="work-projects-grid" aria-label="Design projects"></div>
+  </main>
 </div>
 
 <!-- SERVICES PAGE -->
@@ -1840,69 +1830,38 @@
 
 <!-- INDIVIDUAL PROJECT PAGE -->
 <div class="page" id="page-project">
-  <div class="project-page">
-    <div class="project-hero">
-      <div class="project-hero-inner">
-        <a href="/work" onclick="if(event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return true; showPage('work'); return false;" class="back-link">← Back to Work</a>
-        <div class="project-meta">
-          <span class="tag-pill orange" id="pp-category">Packaging</span>
-        </div>
-        <h1 class="project-title" id="pp-title">Raspberry Potion.</h1>
-        <div class="project-hero-image" id="pp-hero" role="img" aria-label="Project hero image"></div>
+  <main class="forma-case portfolio-shell" aria-labelledby="pp-title">
+    <a href="/work" class="portfolio-back" data-return-work><span aria-hidden="true">←</span> All work</a>
+    <header class="case-heading">
+      <h1 id="pp-title">Loading project…</h1>
+      <p id="pp-category" hidden></p>
+    </header>
+    <figure class="case-cover" id="pp-hero" hidden></figure>
+    <section class="case-overview" id="pp-overview" aria-label="Project overview" hidden>
+      <div class="case-summary">
+        <div hidden><h2>The Challenge</h2><p id="pp-challenge"></p></div>
+        <div hidden><h2>Strategy</h2><p id="pp-strategy"></p></div>
       </div>
-    </div>
-    <div class="project-content">
-      <div class="project-section project-meta-row">
-        <div class="project-section-label">
-          <div class="pp-fact">
-            <div class="pp-fact-label">Client</div>
-            <div class="pp-fact-value" id="pp-client">—</div>
-          </div>
-          <div class="pp-fact">
-            <div class="pp-fact-label">Timeline</div>
-            <div class="pp-fact-value" id="pp-timeline">—</div>
-          </div>
-        </div>
-        <div class="project-section-content">
-          <div class="pp-narrative">
-            <div class="pp-narrative-label">The Challenge</div>
-            <p id="pp-challenge"></p>
-          </div>
-          <div class="pp-narrative">
-            <div class="pp-narrative-label">Strategy</div>
-            <p id="pp-strategy"></p>
-          </div>
-        </div>
+      <dl class="case-facts">
+        <div hidden><dt>Client</dt><dd id="pp-client"></dd></div>
+        <div hidden><dt>Timeline</dt><dd id="pp-timeline"></dd></div>
+      </dl>
+    </section>
+    <div class="case-gallery" id="pp-quad-gallery" aria-label="Project gallery" hidden></div>
+    <div id="pp-video" class="project-video" hidden></div>
+    <section class="case-editorial" id="pp-editorial" aria-label="Project details" hidden>
+      <div hidden><h2>The Solution</h2><p id="pp-solution"></p></div>
+      <div hidden><h2>Impact</h2><p id="pp-impact"></p></div>
+      <div hidden><h2>Reflection</h2><p id="pp-reflection"></p></div>
+    </section>
+    <section class="case-related" id="pp-related" aria-labelledby="related-heading" hidden>
+      <div class="related-header">
+        <h2 id="related-heading">Explore more work<span>.</span></h2>
+        <a href="/work" class="portfolio-back" data-return-work>All work <span aria-hidden="true">↗</span></a>
       </div>
-      <div class="project-quad-gallery" id="pp-quad-gallery"></div>
-      <div id="pp-video" class="project-video" hidden></div>
-      <div class="project-section">
-        <div class="project-section-label">The Solution</div>
-        <div class="project-section-content"><p id="pp-solution"></p></div>
-      </div>
-      <div class="project-section">
-        <div class="project-section-label">Impact</div>
-        <div class="project-section-content"><p id="pp-impact"></p></div>
-      </div>
-      <div class="project-section">
-        <div class="project-section-label">Reflection</div>
-        <div class="project-section-content"><p id="pp-reflection"></p></div>
-      </div>
-    </div>
-    <div class="project-next">
-      <div class="project-next-label">Continue exploring</div>
-      <div class="cta-buttons">
-        <a href="/work" onclick="if(event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return true; showPage('work'); return false;" class="cta-btn">
-          VIEW ALL WORK
-          <span class="arrow">→</span>
-        </a>
-        <a href="#" id="pp-next-btn" onclick="formaOpenNextProject(); return false;" class="cta-btn light">
-          NEXT PROJECT
-          <span class="arrow">→</span>
-        </a>
-      </div>
-    </div>
-  </div>
+      <div class="related-grid" id="related-grid"></div>
+    </section>
+  </main>
 </div>
 
 <!-- ═══════════════════════════════════════════════
@@ -2466,7 +2425,7 @@
     'website-design': '/services/website-design', 'packaging-design': '/services/packaging-design',
     'marketing-campaigns': '/services/marketing-campaigns'
   };
-  window.FORMA_BUILD = '20261125-media-routes';
+  window.FORMA_BUILD = '20261205-portfolio';
   const FORMA_TITLES = {
     home: document.title, work: 'Our Work | Forma Design Studio', services: 'Services | Forma Design Studio',
     contact: 'Contact | Forma Design Studio', advertisement: 'Advertisement | Forma Design Studio',
@@ -2485,6 +2444,7 @@
     document.querySelectorAll('.page.active video').forEach(video => video.pause());
     document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
     activePage.classList.add('active');
+    document.body.classList.toggle('forma-portfolio-active', pageId === 'work' || pageId === 'project');
     const path = pageId === 'project' && options.projectId
       ? '/work/' + encodeURIComponent(options.projectId) : FORMA_ROUTES[pageId];
     if (path && !options.fromHistory && window.location.pathname !== path) {
@@ -2502,6 +2462,7 @@
     if (subline) subline.querySelectorAll('span').forEach(s => { s.style.animation = 'none'; s.offsetHeight; s.style.animation = ''; });
   }
   window.formaReadRoute = function () {
+    if (window.formaDraftPreview) return;
     const path = location.pathname.replace(/\/+$/, '') || '/';
     if (path === '/index.html') { window.showPage('home', {replaceHistory: true}); return; }
     const projectMatch = path.match(/^\/work\/([^/]+)$/);
@@ -2585,63 +2546,13 @@
 </script>
 
 <!-- SUPABASE PROJECTS -->
-<style>
-  .forma-lightbox { position: fixed; inset: 0; z-index: 10000; background: rgba(10,10,10,0.92); backdrop-filter: blur(6px); display: none; align-items: center; justify-content: center; padding: 24px; }
-  .forma-lightbox.active { display: flex; }
-  .forma-lb-inner { background: var(--card-dark); border-radius: 28px; max-width: 1100px; width: 100%; max-height: 90vh; overflow-y: auto; padding: 40px; position: relative; color: #fff; }
-  .forma-lb-close { position: absolute; top: 20px; right: 20px; width: 44px; height: 44px; border-radius: 50%; background: rgba(255,255,255,0.12); color: #fff; border: none; font-size: 22px; cursor: pointer; line-height: 1; }
-  .forma-lb-close:hover { background: var(--orange); }
-  .forma-lb-gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px,1fr)); gap: 14px; }
-  .forma-lb-gallery img { width: 100%; border-radius: 16px; display: block; }
-</style>
 <script>
-(function () {
-  var SUPABASE_URL = 'https://lsjfjpjemgrbiazhqors.supabase.co';
-  var SUPABASE_ANON_KEY = 'sb_publishable_HXxuV10pLfF8ovB0PYGH1g_jgs6til6';
-  var GRADIENTS = ['linear-gradient(135deg,#6E00FF,#B5179E)','linear-gradient(135deg,#1a1a1a,#FF6B35)','linear-gradient(135deg,#f3e8ff,#c084fc)','linear-gradient(135deg,#d4d4d4,#FF6B35)','linear-gradient(135deg,#FFD60A,#FF6B35)','linear-gradient(135deg,#064e3b,#10b981)'];
-  function esc(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');}
-  var projectsCache=[]; window.formaProjectsReady=false;
-  function isVideoUrl(url){return /\.(mp4|webm)(?:[?#]|$)/i.test(url);}
-  function cardHTML(p,idx){var bg=p.hero_url?"background-image:url('"+esc(p.hero_url)+"');background-size:cover;background-position:center;":"background:"+GRADIENTS[idx%GRADIENTS.length]+";";return '<a class="work-card" href="/work/'+encodeURIComponent(p.id)+'" style="cursor:pointer;color:inherit;text-decoration:none" onclick="if(event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return true;formaOpenProject(\''+esc(p.id)+'\');return false;"  aria-label="View project: '+esc(p.title)+'"><div class="work-bg" style="'+bg+'"></div><div class="work-name"><span class="work-arrow" aria-hidden="true">→</span> '+esc(p.title)+'</div></a>';}
-  function renderGrids(){var home=document.getElementById('home-highlights-grid');var work=document.getElementById('work-projects-grid');if(home){var feat=projectsCache.filter(function(p){return p.featured;});if(feat.length)home.innerHTML=feat.map(cardHTML).join('');}if(work){if(projectsCache.length)work.innerHTML=projectsCache.map(cardHTML).join('');}}
-  function ensureLightbox(){if(document.getElementById('forma-lightbox'))return;var lb=document.createElement('div');lb.id='forma-lightbox';lb.className='forma-lightbox';lb.setAttribute('role','dialog');lb.setAttribute('aria-label','Project details');lb.innerHTML='<div class="forma-lb-inner"><button class="forma-lb-close" onclick="formaCloseProject()" aria-label="Close project">✕</button><div class="forma-lb-cat" id="forma-lb-cat"></div><div class="forma-lb-title" id="forma-lb-title"></div><div class="forma-lb-gallery" id="forma-lb-gallery"></div></div>';lb.addEventListener('click',function(e){if(e.target===lb)formaCloseProject();});document.body.appendChild(lb);}
-  function renderProjectPage(p) {
-    var setText=function(id,val){var el=document.getElementById(id);if(el)el.textContent=val||'';};
-    setText('pp-category',p.category); setText('pp-title',(p.title||'')+'.');
-    setText('pp-client',p.client||'—'); setText('pp-timeline',p.timeline||'—');
-    ['challenge','strategy','solution','impact','reflection'].forEach(function(key){setText('pp-'+key,p[key]);});
-    var hero=document.getElementById('pp-hero');
-    if(hero)hero.style.backgroundImage=p.hero_url?"url('"+esc(p.hero_url)+"')":'';
-    var media=Array.isArray(p.gallery)?p.gallery:[];
-    var images=media.filter(function(url){return !isVideoUrl(url);}).slice(0,12);
-    var quad=document.getElementById('pp-quad-gallery');
-    if(quad){
-      quad.style.display=images.length?'':'none'; quad.replaceChildren();
-      images.forEach(function(url,index){
-        var cell=document.createElement('div');cell.className='img-cell';
-        var image=document.createElement('img');image.src=url;image.alt=(p.title||'Project')+' — image '+(index+1);image.loading='lazy';
-        cell.appendChild(image);quad.appendChild(cell);
-      });
-    }
-    var container=document.getElementById('pp-video');container.replaceChildren();
-    var videoUrl=media.find(isVideoUrl);
-    container.hidden=!videoUrl;
-    if(videoUrl){var video=document.createElement('video');video.src=videoUrl;video.controls=true;video.playsInline=true;video.preload='metadata';video.setAttribute('aria-label',(p.title||'Project')+' video');container.appendChild(video);}
-    var nextBtn=document.getElementById('pp-next-btn');if(nextBtn)nextBtn.style.display=projectsCache.length>1?'':'none';
-  }
-  var currentProjectId=null;
-  window.formaOpenProject=function(id,options){
-    var p=projectsCache.find(function(x){return String(x.id)===String(id);});if(!p)return false;
-    currentProjectId=p.id;window.showPage('project',Object.assign({},options,{projectId:p.id,title:p.title}));renderProjectPage(p);return true;
-  };
-  window.formaOpenNextProject=function(){if(!projectsCache.length)return;var idx=projectsCache.findIndex(function(x){return String(x.id)===String(currentProjectId);});var nextIdx=idx===-1?0:(idx+1)%projectsCache.length;window.formaOpenProject(projectsCache[nextIdx].id);};
-  window.formaCloseProject=function(){var lb=document.getElementById('forma-lightbox');if(lb)lb.classList.remove('active');document.body.style.overflow='';};
-  document.addEventListener('keydown',function(e){if(e.key==='Escape')window.formaCloseProject();});
-  function loadProjects(){if(SUPABASE_URL.indexOf('YOUR-PROJECT')!==-1){console.warn('[Forma] Supabase not configured yet.');return;}var url=SUPABASE_URL+'/rest/v1/projects?select=*&order=sort_order.asc,created_at.asc';fetch(url,{cache:'no-store',headers:{apikey:SUPABASE_ANON_KEY,Authorization:'Bearer '+SUPABASE_ANON_KEY}}).then(function(r){return r.ok?r.json():Promise.reject(r.status);}).then(function(data){projectsCache=data||[];window.formaProjectsReady=true;renderGrids();window.formaReadRoute();}).catch(function(err){console.error('[Forma] Could not load projects:',err);if(/^\/work\//.test(location.pathname)){document.getElementById('pp-title').textContent='Project could not be loaded. Please refresh to try again.';}});}
-  if(typeof window.showPage==='function'){var _orig=window.showPage;window.showPage=function(pageId){_orig.apply(this,arguments);if(pageId==='home'||pageId==='work')renderGrids();};}
-  if(document.readyState==='loading'){document.addEventListener('DOMContentLoaded',loadProjects);}else{loadProjects();}
-})();
+const SUPABASE_URL = 'https://lsjfjpjemgrbiazhqors.supabase.co';
+const SUPABASE_ANON_KEY = 'sb_publishable_HXxuV10pLfF8ovB0PYGH1g_jgs6til6';
+window.formaProjectsConfig = { url: SUPABASE_URL, key: SUPABASE_ANON_KEY };
 </script>
+<script src="/project-gallery.js?v=20261205-portfolio"></script>
+<script src="/portfolio.js?v=20261205-portfolio"></script>
 
 <!-- SCROLL REVEAL + PAGE TRANSITIONS -->
 <style id="forma-enhance">
