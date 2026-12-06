@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>Forma Admin</title>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/admin.css?v=20261125-media-routes">
+<link rel="stylesheet" href="/admin.css?v=20261205-portfolio">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2"></script>
 </head>
 <body>
@@ -70,10 +70,16 @@
       <label>Strategy</label>
       <textarea id="f-strategy" rows="3" placeholder="How did we approach it?"></textarea>
 
-      <label>Gallery images <span class="muted">(up to 12 images, plus a separate video)</span></label>
-      <p id="gallery-count" class="muted">0 / 12 images</p>
-      <div id="gallery-preview" class="gallery-preview"></div>
-      <input id="f-gallery-files" type="file" accept="image/*" multiple />
+      <h3 class="section-divider">Gallery layout</h3>
+      <p id="gallery-help" class="muted">Use Auto to size rows from the images. Choose Full row or Pair for individual blocks. The arrows set the order on every screen.</p>
+      <p id="gallery-count" class="gallery-count" aria-live="polite">0 / 15 images</p>
+      <ol id="gallery-preview" class="gallery-preview" aria-label="Gallery blocks"></ol>
+      <label for="f-gallery-files">Add gallery images</label>
+      <input id="f-gallery-files" type="file" accept="image/*" multiple aria-describedby="gallery-count gallery-help" />
+      <div class="gallery-tools">
+        <button id="add-text-block" class="btn-mini" type="button">Add text block</button>
+        <button id="preview-project" class="btn-mini" type="button">Preview project</button>
+      </div>
 
       <label for="f-video-file">Project video <span class="muted">(optional, MP4 or WebM, up to 50 MB)</span></label>
       <div id="video-preview" class="video-preview"></div>
@@ -107,6 +113,23 @@
   </main>
 </div>
 
-<script src="/admin.js?v=20261125-media-routes"></script>
+<dialog id="preview-dialog" aria-labelledby="preview-heading">
+  <header class="preview-bar">
+    <h2 id="preview-heading">Project preview</h2>
+    <div class="gallery-tools">
+      <label for="preview-size">Screen size</label>
+      <select id="preview-size">
+        <option value="desktop">Desktop</option>
+        <option value="tablet">Tablet</option>
+        <option value="mobile">Mobile</option>
+      </select>
+      <form method="dialog"><button class="btn-mini">Close</button></form>
+    </div>
+  </header>
+  <iframe id="preview-frame" title="Project page preview"></iframe>
+</dialog>
+
+<script src="/project-gallery.js?v=20261205-portfolio"></script>
+<script src="/admin.js?v=20261205-portfolio"></script>
 </body>
 </html>
