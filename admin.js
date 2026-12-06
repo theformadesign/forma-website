@@ -6,7 +6,7 @@
 const SUPABASE_URL = 'https://lsjfjpjemgrbiazhqors.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_HXxuV10pLfF8ovB0PYGH1g_jgs6til6';
 const BUCKET = 'project-images';
-const MAX_GALLERY_IMAGES = 12;
+const {read: readGallery, write: writeGallery, mediaUrl, limit: MAX_GALLERY_IMAGES} = window.FormaGallery;
 const MAX_VIDEO_BYTES = 50 * 1024 * 1024;
 // -------------------------------------------------------------
 
@@ -19,14 +19,17 @@ const appView = $('app-view');
 
 // In-memory form state for images
 let heroUrl = '';            // existing or freshly uploaded hero URL
-let galleryUrls = [];        // image URLs; video remains a URL in the existing gallery column
+let galleryBlocks = [];
 let videoUrl = '';
 let mediaBusy = false;
-function isVideoUrl(url) { return /\.(mp4|webm)(?:[?#]|$)/i.test(url); }
+const galleryImageCount = () => galleryBlocks.filter(block => block.type === 'image').length;
+
 function setMediaBusy(busy) {
   mediaBusy = busy;
-  ['save-btn', 'cancel-btn', 'f-hero-file', 'f-gallery-files', 'f-video-file', 'remove-video-btn'].forEach(id => { $(id).disabled = busy; });
-  document.querySelectorAll('.project-actions button, #gallery-preview button').forEach(el => { el.disabled = busy; });
+  ['save-btn', 'cancel-btn', 'f-hero-file', 'f-gallery-files', 'f-video-file', 'remove-video-btn', 'add-text-block', 'preview-project'].forEach(id => { $(id).disabled = busy; });
+  document.querySelectorAll('.project-actions button, #gallery-preview :is(button,input,select,textarea)').forEach(el => {
+    el.disabled = busy || el.hasAttribute('data-order-edge');
+  });
 }
 
 // ---------------- AUTH ----------------
@@ -89,8 +92,8 @@ $('f-hero-file').addEventListener('change', async (e) => {
 $('f-gallery-files').addEventListener('change', async (e) => {
   const files = Array.from(e.target.files || []);
   if (!files.length || mediaBusy) return;
-  if (galleryUrls.length + files.length > MAX_GALLERY_IMAGES) {
-    setStatus(`You can add up to ${MAX_GALLERY_IMAGES} gallery images. ${MAX_GALLERY_IMAGES - galleryUrls.length} space(s) remaining.`);
+  if (galleryImageCount() + files.length > MAX_GALLERY_IMAGES) {
+    setStatus(`You can add up to ${MAX_GALLERY_IMAGES} gallery images. ${Math.max(0, MAX_GALLERY_IMAGES - galleryImageCount())} space(s) remaining.`);
     e.target.value = ''; return;
   }
   if (files.some(file => !file.type.startsWith('image/'))) {
@@ -100,13 +103,28 @@ $('f-gallery-files').addEventListener('change', async (e) => {
   try {
     for (const [i, file] of files.entries()) {
       setStatus(`Uploading image ${i + 1} of ${files.length}…`);
-      galleryUrls.push(await uploadMedia(file));
+      const dimensions = await readImageDimensions(file);
+      galleryBlocks.push({type: 'image', url: await uploadMedia(file), layout: 'auto', ...dimensions});
       renderGalleryPreview();
     }
     setStatus('Gallery images uploaded. Save the project to publish them.');
   } catch (err) { setStatus('Upload failed: ' + err.message + '. Successfully uploaded images are kept in the preview.'); }
   finally { e.target.value = ''; setMediaBusy(false); }
 });
+
+function readImageDimensions(file) {
+  return new Promise(resolve => {
+    const img = new Image();
+    const url = URL.createObjectURL(file);
+    const finish = dimensions => {
+      URL.revokeObjectURL(url);
+      resolve(dimensions);
+    };
+    img.onload = () => finish({width: img.naturalWidth, height: img.naturalHeight});
+    img.onerror = () => finish({});
+    img.src = url;
+  });
+}
 
 $('f-video-file').addEventListener('change', async (e) => {
   const file = e.target.files[0];
@@ -142,18 +160,110 @@ $('remove-video-btn').addEventListener('click', () => {
 
 function renderHeroPreview() {
   const el = $('hero-preview');
-  if (heroUrl) { el.style.backgroundImage = `url('${heroUrl}')`; el.classList.remove('empty'); el.textContent = ''; }
+  if (mediaUrl(heroUrl)) { el.style.backgroundImage = `url(${JSON.stringify(mediaUrl(heroUrl))})`; el.classList.remove('empty'); el.textContent = ''; }
   else { el.style.backgroundImage = ''; el.classList.add('empty'); el.textContent = 'No hero image'; }
 }
 
 function renderGalleryPreview() {
   const el = $('gallery-preview');
-  $('gallery-count').textContent = `${galleryUrls.length} / ${MAX_GALLERY_IMAGES} images`;
-  el.innerHTML = galleryUrls.map((u, i) =>
-    `<div class="thumb" style="background-image:url('${u}')"><button onclick="removeGalleryImg(${i})" aria-label="Remove">✕</button></div>`
-  ).join('');
+  $('gallery-count').textContent = `${galleryImageCount()} / ${MAX_GALLERY_IMAGES} images`;
+  el.replaceChildren(...galleryBlocks.map((block, index) => {
+    const item = document.createElement('li');
+    item.className = 'gallery-block';
+    const header = document.createElement('div');
+    header.className = 'gallery-block-head';
+    const title = document.createElement('span');
+    title.className = 'gallery-block-title';
+    title.textContent = (block.type === 'image' ? 'Image' : 'Text') + ' · ' + (index + 1);
+    if (block.type === 'image') {
+      const img = new Image();
+      img.alt = '';
+      img.loading = 'lazy';
+      img.addEventListener('load', () => {
+        if (!img.naturalWidth || !img.naturalHeight) return;
+        block.width ||= img.naturalWidth;
+        block.height ||= img.naturalHeight;
+        title.textContent += ` · ${block.width} × ${block.height}`;
+      }, {once: true});
+      img.src = mediaUrl(block.url);
+      header.append(img);
+    }
+    header.append(title);
+    for (const [label, action, edge] of [
+      ['↑', 'Move up', index === 0],
+      ['↓', 'Move down', index === galleryBlocks.length - 1],
+      ['×', 'Remove', false]
+    ]) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'btn-mini';
+      button.dataset.action = action;
+      button.setAttribute('aria-label', `${action} block ${index + 1}`);
+      button.title = action;
+      button.textContent = label;
+      button.disabled = mediaBusy || edge;
+      if (edge) button.setAttribute('data-order-edge', '');
+      button.addEventListener('click', () => moveBlock(index, action));
+      header.append(button);
+    }
+    item.append(header);
+    const controls = document.createElement('div');
+    const layout = document.createElement('select');
+    for (const [value, label] of [['auto', 'Auto'], ['wide', 'Full row'], ['pair', 'Pair']]) {
+      layout.add(new Option(label, value));
+    }
+    bindBlockField(controls, layout, 'Layout', block, 'layout', index);
+    if (block.type === 'image') {
+      for (const [key, label] of [['caption', 'Caption'], ['alt', 'Image description (alt text)']]) {
+        const input = document.createElement('input');
+        input.type = 'text';
+        input.maxLength = 600;
+        bindBlockField(controls, input, label, block, key, index);
+      }
+    } else {
+      const heading = document.createElement('input');
+      heading.type = 'text';
+      heading.maxLength = 180;
+      bindBlockField(controls, heading, 'Heading (optional)', block, 'title', index);
+      const content = document.createElement('textarea');
+      content.rows = 3;
+      content.maxLength = 4000;
+      bindBlockField(controls, content, 'Text', block, 'text', index);
+    }
+    item.append(controls);
+    return item;
+  }));
 }
-window.removeGalleryImg = (i) => { if (mediaBusy) return; galleryUrls.splice(i, 1); renderGalleryPreview(); };
+
+function bindBlockField(container, field, label, block, key, index) {
+  field.id = `gallery-${index}-${key}`;
+  field.value = block[key] || '';
+  field.disabled = mediaBusy;
+  const heading = document.createElement('label');
+  heading.htmlFor = field.id;
+  heading.textContent = label;
+  field.addEventListener('input', () => { block[key] = field.value; });
+  container.append(heading, field);
+}
+
+function moveBlock(index, action) {
+  if (mediaBusy) return;
+  const [block] = galleryBlocks.splice(index, 1);
+  let destination = Math.min(index, galleryBlocks.length - 1);
+  if (action !== 'Remove') {
+    destination = action === 'Move up' ? index - 1 : index + 1;
+    galleryBlocks.splice(destination, 0, block);
+  }
+  renderGalleryPreview();
+  const buttons = $('gallery-preview').children[destination]?.querySelectorAll('button:not(:disabled)');
+  (Array.from(buttons || []).find(button => button.dataset.action === action) || buttons?.[0] || $('add-text-block')).focus();
+}
+
+$('add-text-block').addEventListener('click', () => {
+  galleryBlocks.push({type: 'text', title: '', text: '', layout: 'auto'});
+  renderGalleryPreview();
+  $(`gallery-${galleryBlocks.length - 1}-title`).focus();
+});
 
 // ---------------- CRUD ----------------
 async function loadProjects() {
@@ -168,40 +278,46 @@ function renderList(items) {
   const list = $('project-list');
   if (!items.length) { list.innerHTML = '<div class="empty-state">No projects yet. Add one on the left.</div>'; return; }
   list.innerHTML = items.map((p) => {
-    const thumb = p.hero_url
-      ? `style="background-image:url('${p.hero_url}')"`
+    const cover = mediaUrl(p.hero_url);
+    const thumb = cover
+      ? `style="background-image:url(${escapeHtml(JSON.stringify(cover))})"`
       : `style="background:linear-gradient(135deg,#FF6B35,#C2185B)"`;
     const featured = p.featured ? '<span class="badge">Homepage</span>' : '';
-    const media = Array.isArray(p.gallery) ? p.gallery : [];
-    const galCount = media.filter(u => !isVideoUrl(u)).length;
-    const hasVideo = media.some(isVideoUrl);
+    const {blocks, video} = readGallery(p.gallery);
+    const galCount = blocks.filter(block => block.type === 'image').length;
     return `<div class="project-item">
         <div class="project-thumb" ${thumb}></div>
         <div class="project-meta">
           <div class="t">${escapeHtml(p.title)}${featured}</div>
-          <div class="s">${escapeHtml(p.category || '—')} · ${galCount} gallery img${hasVideo ? ' + video' : ''} · order ${p.sort_order}</div>
+          <div class="s">${escapeHtml(p.category || '—')} · ${galCount} gallery img${video ? ' + video' : ''} · order ${escapeHtml(p.sort_order)}</div>
         </div>
         <div class="project-actions">
-          <button class="btn-mini" onclick="editProject('${p.id}')">Edit</button>
-          <button class="btn-mini btn-del" onclick="deleteProject('${p.id}','${escapeHtml(p.title)}')">Delete</button>
+          <button class="btn-mini" data-edit="${escapeHtml(p.id)}">Edit</button>
+          <button class="btn-mini btn-del" data-delete="${escapeHtml(p.id)}">Delete</button>
         </div>
       </div>`;
   }).join('');
   window._projects = items;
 }
 
-$('save-btn').addEventListener('click', async () => {
-  if (mediaBusy) { setStatus('Please wait for the upload to finish.'); return; }
-  if (galleryUrls.length > MAX_GALLERY_IMAGES) { setStatus('Please keep up to 12 gallery images.'); return; }
+$('project-list').addEventListener('click', event => {
+  const button = event.target.closest('button');
+  if (button?.dataset.edit) window.editProject(button.dataset.edit);
+  if (button?.dataset.delete) {
+    const project = window._projects.find(p => String(p.id) === button.dataset.delete);
+    if (project) window.deleteProject(project.id, project.title);
+  }
+});
+
+function projectPayload() {
   const title = $('f-title').value.trim();
-  if (!title) { setStatus('Title is required.'); return; }
-  const payload = {
+  return {
     title,
     category: $('f-category').value.trim(),
     featured: $('f-featured').checked,
     sort_order: parseInt($('f-sort').value, 10) || 0,
     hero_url: heroUrl || null,
-    gallery: videoUrl ? [...galleryUrls, videoUrl] : galleryUrls.slice(),
+    gallery: writeGallery(galleryBlocks, videoUrl),
     client: $('f-client').value.trim(),
     timeline: $('f-timeline').value.trim(),
     challenge: $('f-challenge').value.trim(),
@@ -210,6 +326,13 @@ $('save-btn').addEventListener('click', async () => {
     impact: $('f-impact').value.trim(),
     reflection: $('f-reflection').value.trim(),
   };
+}
+
+$('save-btn').addEventListener('click', async () => {
+  if (mediaBusy) { setStatus('Please wait for the upload to finish.'); return; }
+  if (galleryImageCount() > MAX_GALLERY_IMAGES) { setStatus(`Please keep up to ${MAX_GALLERY_IMAGES} gallery images.`); return; }
+  const payload = projectPayload();
+  if (!payload.title) { setStatus('Title is required.'); return; }
   const editId = $('edit-id').value;
   setMediaBusy(true);
   let error;
@@ -237,9 +360,9 @@ window.editProject = (id) => {
   $('f-featured').checked = !!p.featured;
   $('f-sort').value = p.sort_order || 0;
   heroUrl = p.hero_url || '';
-  const media = Array.isArray(p.gallery) ? p.gallery : [];
-  galleryUrls = media.filter(u => !isVideoUrl(u));
-  videoUrl = media.find(isVideoUrl) || '';
+  const media = readGallery(p.gallery);
+  galleryBlocks = media.blocks;
+  videoUrl = media.video;
   $('f-hero-file').value = ''; $('f-gallery-files').value = ''; $('f-video-file').value = '';
   $('f-client').value = p.client || '';
   $('f-timeline').value = p.timeline || '';
@@ -274,7 +397,7 @@ function resetForm() {
   $('f-featured').checked = false;
   $('f-sort').value = '0';
   heroUrl = '';
-  galleryUrls = [];
+  galleryBlocks = [];
   videoUrl = '';
   $('f-video-file').value = '';
   $('f-hero-file').value = '';
@@ -291,6 +414,22 @@ function resetForm() {
   $('save-btn').textContent = 'Add project';
   $('cancel-btn').classList.add('hidden');
 }
+
+const previewDialog = $('preview-dialog');
+const previewFrame = $('preview-frame');
+$('preview-project').addEventListener('click', () => {
+  previewDialog.showModal();
+  previewFrame.src = '/work?forma-preview=1';
+});
+$('preview-size').addEventListener('change', event => { previewFrame.dataset.size = event.target.value; });
+previewDialog.addEventListener('close', () => { previewFrame.removeAttribute('src'); });
+window.addEventListener('message', event => {
+  if (!previewDialog.open || event.origin !== location.origin || event.source !== previewFrame.contentWindow ||
+      event.data?.type !== 'forma-preview-ready') return;
+  const project = projectPayload();
+  project.title ||= 'Untitled project';
+  previewFrame.contentWindow.postMessage({type: 'forma-project-preview', project}, location.origin);
+});
 
 // ---------------- utils ----------------
 function setStatus(msg) { $('form-status').textContent = msg; }
