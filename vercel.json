@@ -13,10 +13,6 @@
       "destination": "/index.html"
     },
     {
-      "source": "/advertisement",
-      "destination": "/index.html"
-    },
-    {
       "source": "/contact",
       "destination": "/index.html"
     },
@@ -51,7 +47,7 @@
         },
         {
           "key": "X-Forma-Build",
-          "value": "20261205-portfolio"
+          "value": "20261207-image-picker"
         }
       ]
     }
