@@ -6,8 +6,14 @@
 const SUPABASE_URL = 'https://lsjfjpjemgrbiazhqors.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_HXxuV10pLfF8ovB0PYGH1g_jgs6til6';
 const BUCKET = 'project-images';
-const {read: readGallery, write: writeGallery, mediaUrl, limit: MAX_GALLERY_IMAGES} = window.FormaGallery;
+const {read: readGallery, write: writeGallery, mediaUrl, projectSummary, reelImages, limit: MAX_GALLERY_IMAGES} = window.FormaGallery;
 const MAX_VIDEO_BYTES = 50 * 1024 * 1024;
+const videoExtensions = new Map([['video/mp4', 'mp4'], ['video/webm', 'webm']]);
+const mediaTypes = {
+  mp4: 'video/mp4', webm: 'video/webm',
+  jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', gif: 'image/gif',
+  webp: 'image/webp', avif: 'image/avif', svg: 'image/svg+xml', bmp: 'image/bmp'
+};
 // -------------------------------------------------------------
 
 const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
@@ -20,14 +26,14 @@ const appView = $('app-view');
 // In-memory form state for images
 let heroUrl = '';            // existing or freshly uploaded hero URL
 let galleryBlocks = [];
-let videoUrl = '';
+let homeReel = new Set();
 let mediaBusy = false;
 const galleryImageCount = () => galleryBlocks.filter(block => block.type === 'image').length;
 
 function setMediaBusy(busy) {
   mediaBusy = busy;
-  ['save-btn', 'cancel-btn', 'f-hero-file', 'f-gallery-files', 'f-video-file', 'remove-video-btn', 'add-text-block', 'preview-project'].forEach(id => { $(id).disabled = busy; });
-  document.querySelectorAll('.project-actions button, #gallery-preview :is(button,input,select,textarea)').forEach(el => {
+  ['save-btn', 'cancel-btn', 'f-hero-file', 'f-gallery-files', 'preview-project'].forEach(id => { $(id).disabled = busy; });
+  document.querySelectorAll('.project-actions button, #gallery-preview :is(button,input,select,textarea), #home-reel-picker input').forEach(el => {
     el.disabled = busy || el.hasAttribute('data-order-edge');
   });
 }
@@ -66,10 +72,20 @@ $('logout-btn').addEventListener('click', async () => {
 });
 
 // ---------------- IMAGE UPLOAD ----------------
-async function uploadMedia(file) {
-  const ext = (file.name.split('.').pop() || 'jpg').toLowerCase();
+function fileExtension(file) {
+  return file.name.match(/\.([a-z0-9]+)$/i)?.[1].toLowerCase() || '';
+}
+
+function contentTypeFor(file) {
+  if (file.type && file.type !== 'application/octet-stream') return file.type;
+  const extension = fileExtension(file);
+  return Object.hasOwn(mediaTypes, extension) ? mediaTypes[extension] : '';
+}
+
+async function uploadMedia(file, contentType) {
+  const ext = videoExtensions.get(contentType) || fileExtension(file) || 'img';
   const path = `${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`;
-  const { error } = await sb.storage.from(BUCKET).upload(path, file, { upsert: false, contentType: file.type || (/\.webm$/i.test(file.name) ? 'video/webm' : /\.mp4$/i.test(file.name) ? 'video/mp4' : 'application/octet-stream') });
+  const { error } = await sb.storage.from(BUCKET).upload(path, file, { upsert: false, contentType });
   if (error) throw error;
   const { data } = sb.storage.from(BUCKET).getPublicUrl(path);
   return data.publicUrl;
@@ -78,13 +94,15 @@ async function uploadMedia(file) {
 $('f-hero-file').addEventListener('change', async (e) => {
   const file = e.target.files[0];
   if (!file || mediaBusy) return;
-  if (!file.type.startsWith('image/')) { setStatus('Please choose an image for the hero.'); e.target.value = ''; return; }
+  const contentType = contentTypeFor(file);
+  if (!contentType.startsWith('image/')) { setStatus('Please choose a cover image.'); e.target.value = ''; return; }
   setMediaBusy(true);
-  setStatus('Uploading hero…');
+  setStatus('Uploading cover image…');
   try {
-    heroUrl = await uploadMedia(file);
+    heroUrl = await uploadMedia(file, contentType);
     renderHeroPreview();
-    setStatus('Hero uploaded. Save the project to publish it.');
+    renderHomeReelPicker();
+    setStatus('Cover uploaded. Save the project to publish it.');
   } catch (err) { setStatus('Upload failed: ' + err.message); }
   finally { e.target.value = ''; setMediaBusy(false); }
 });
@@ -92,71 +110,56 @@ $('f-hero-file').addEventListener('change', async (e) => {
 $('f-gallery-files').addEventListener('change', async (e) => {
   const files = Array.from(e.target.files || []);
   if (!files.length || mediaBusy) return;
-  if (galleryImageCount() + files.length > MAX_GALLERY_IMAGES) {
-    setStatus(`You can add up to ${MAX_GALLERY_IMAGES} gallery images. ${Math.max(0, MAX_GALLERY_IMAGES - galleryImageCount())} space(s) remaining.`);
+  const uploads = files.map(file => {
+    const contentType = contentTypeFor(file);
+    return {file, contentType, video: videoExtensions.has(contentType)};
+  });
+  if (uploads.some(({contentType, video}) => !video && !contentType.startsWith('image/'))) {
+    setStatus('Choose photos, GIFs, MP4 or WebM files.'); e.target.value = ''; return;
+  }
+  const newImages = uploads.filter(upload => !upload.video).length;
+  const remaining = Math.max(0, MAX_GALLERY_IMAGES - galleryImageCount());
+  if (newImages > remaining) {
+    setStatus(`You can add up to ${MAX_GALLERY_IMAGES} images or GIFs. ${remaining} slot${remaining === 1 ? '' : 's'} available.`);
     e.target.value = ''; return;
   }
-  if (files.some(file => !file.type.startsWith('image/'))) {
-    setStatus('Choose images here. Use Project video for MP4 or WebM.'); e.target.value = ''; return;
+  if (uploads.some(({file, video}) => video && file.size > MAX_VIDEO_BYTES)) {
+    setStatus('Choose videos up to 50 MB each.'); e.target.value = ''; return;
   }
   setMediaBusy(true);
   try {
-    for (const [i, file] of files.entries()) {
-      setStatus(`Uploading image ${i + 1} of ${files.length}…`);
-      const dimensions = await readImageDimensions(file);
-      galleryBlocks.push({type: 'image', url: await uploadMedia(file), layout: 'auto', ...dimensions});
+    for (const [i, {file, contentType, video}] of uploads.entries()) {
+      setStatus(`Uploading ${i + 1} of ${uploads.length}…`);
+      const [url, dimensions] = await Promise.all([uploadMedia(file, contentType), readDimensions(file, video)]);
+      galleryBlocks.push({type: video ? 'video' : 'image', url, layout: 'auto', ...dimensions});
       renderGalleryPreview();
     }
-    setStatus('Gallery images uploaded. Save the project to publish them.');
-  } catch (err) { setStatus('Upload failed: ' + err.message + '. Successfully uploaded images are kept in the preview.'); }
+    setStatus('Gallery uploaded. Save the project to publish it.');
+  } catch (err) { setStatus('Upload failed: ' + err.message + '. Uploaded files are kept in the gallery.'); }
   finally { e.target.value = ''; setMediaBusy(false); }
 });
 
-function readImageDimensions(file) {
+function readDimensions(file, video) {
   return new Promise(resolve => {
-    const img = new Image();
+    const media = video ? document.createElement('video') : new Image();
     const url = URL.createObjectURL(file);
     const finish = dimensions => {
+      clearTimeout(timer);
+      media.onload = media.onloadedmetadata = media.onerror = null;
       URL.revokeObjectURL(url);
       resolve(dimensions);
     };
-    img.onload = () => finish({width: img.naturalWidth, height: img.naturalHeight});
-    img.onerror = () => finish({});
-    img.src = url;
+    const timer = setTimeout(() => finish({}), 4000);
+    if (video) {
+      media.preload = 'metadata';
+      media.onloadedmetadata = () => finish({width: media.videoWidth, height: media.videoHeight});
+    } else {
+      media.onload = () => finish({width: media.naturalWidth, height: media.naturalHeight});
+    }
+    media.onerror = () => finish({});
+    media.src = url;
   });
 }
-
-$('f-video-file').addEventListener('change', async (e) => {
-  const file = e.target.files[0];
-  if (!file || mediaBusy) return;
-  if (!/\.(mp4|webm)$/i.test(file.name) || (file.type && !['video/mp4', 'video/webm'].includes(file.type))) {
-    setStatus('Please choose an MP4 or WebM video.'); e.target.value = ''; return;
-  }
-  if (file.size > MAX_VIDEO_BYTES) { setStatus('Please choose a video smaller than 50 MB.'); e.target.value = ''; return; }
-  setMediaBusy(true);
-  setStatus('Uploading video… Keep this page open.');
-  try {
-    videoUrl = await uploadMedia(file);
-    renderVideoPreview();
-    setStatus('Video uploaded. Save the project to publish it.');
-  } catch (err) { setStatus('Video upload failed: ' + err.message + '. Check that the project-images bucket allows video/mp4 and video/webm and your file size.'); }
-  finally { e.target.value = ''; setMediaBusy(false); }
-});
-
-function renderVideoPreview() {
-  const el = $('video-preview');
-  el.replaceChildren();
-  if (videoUrl) {
-    const video = document.createElement('video');
-    video.src = videoUrl; video.controls = true; video.playsInline = true; video.preload = 'metadata';
-    el.appendChild(video);
-  }
-  $('remove-video-btn').classList.toggle('hidden', !videoUrl);
-}
-$('remove-video-btn').addEventListener('click', () => {
-  if (mediaBusy) return;
-  videoUrl = ''; $('f-video-file').value = ''; renderVideoPreview();
-});
 
 function renderHeroPreview() {
   const el = $('hero-preview');
@@ -164,9 +167,54 @@ function renderHeroPreview() {
   else { el.style.backgroundImage = ''; el.classList.add('empty'); el.textContent = 'No hero image'; }
 }
 
+function renderHomeReelPicker() {
+  const picker = $('home-reel-picker');
+  const options = reelImages(heroUrl, galleryBlocks);
+  const available = new Set(options.map(option => option.url));
+  homeReel = new Set([...homeReel].filter(url => available.has(url)));
+  if (!options.length) {
+    const message = document.createElement('p');
+    message.className = 'muted';
+    message.textContent = 'Add a cover or gallery image to make a selection.';
+    picker.replaceChildren(message);
+    return;
+  }
+
+  picker.replaceChildren(...options.map(({url, cover, index, width, height}) => {
+    const label = document.createElement('label');
+    label.className = 'home-reel-pick';
+    const checkbox = document.createElement('input');
+    checkbox.type = 'checkbox';
+    checkbox.value = url;
+    checkbox.checked = homeReel.has(url);
+    checkbox.disabled = mediaBusy;
+    checkbox.addEventListener('change', () => {
+      if (checkbox.checked) homeReel.add(url);
+      else homeReel.delete(url);
+    });
+    const name = document.createElement('span');
+    name.textContent = cover ? 'Cover image' : `Gallery image ${index + 1}`;
+    const size = document.createElement('span');
+    size.className = 'home-reel-pick-size';
+    const thumb = document.createElement('img');
+    thumb.alt = '';
+    thumb.loading = 'lazy';
+    thumb.decoding = 'async';
+    const showSize = (w, h) => { if (w && h) size.textContent = `${w} × ${h}`; };
+    showSize(width, height);
+    if (!width || !height) thumb.addEventListener('load', () => showSize(thumb.naturalWidth, thumb.naturalHeight));
+    thumb.src = url;
+    label.append(thumb, checkbox, name, size);
+    return label;
+  }));
+}
+
 function renderGalleryPreview() {
   const el = $('gallery-preview');
-  $('gallery-count').textContent = `${galleryImageCount()} / ${MAX_GALLERY_IMAGES} images`;
+  const images = galleryImageCount();
+  const videos = galleryBlocks.length - images;
+  $('gallery-count').textContent = `${images} / ${MAX_GALLERY_IMAGES} images or GIFs` +
+    (videos ? ` · ${videos} video${videos === 1 ? '' : 's'}` : '');
   el.replaceChildren(...galleryBlocks.map((block, index) => {
     const item = document.createElement('li');
     item.className = 'gallery-block';
@@ -174,21 +222,34 @@ function renderGalleryPreview() {
     header.className = 'gallery-block-head';
     const title = document.createElement('span');
     title.className = 'gallery-block-title';
-    title.textContent = (block.type === 'image' ? 'Image' : 'Text') + ' · ' + (index + 1);
-    if (block.type === 'image') {
-      const img = new Image();
-      img.alt = '';
-      img.loading = 'lazy';
-      img.addEventListener('load', () => {
-        if (!img.naturalWidth || !img.naturalHeight) return;
-        block.width ||= img.naturalWidth;
-        block.height ||= img.naturalHeight;
-        title.textContent += ` · ${block.width} × ${block.height}`;
+    const isVideo = block.type === 'video';
+    const kind = isVideo ? 'Video' : /\.gif(?:[?#]|$)/i.test(block.url) ? 'GIF' : 'Image';
+    const updateTitle = () => {
+      const dimensions = block.width && block.height ? ` · ${block.width} × ${block.height}` : '';
+      title.textContent = `${kind} · ${index + 1}${dimensions}`;
+    };
+    const media = document.createElement(isVideo ? 'video' : 'img');
+    if (isVideo) {
+      media.muted = true;
+      media.preload = 'metadata';
+      media.setAttribute('aria-hidden', 'true');
+      media.addEventListener('loadedmetadata', () => {
+        block.width ||= media.videoWidth || undefined;
+        block.height ||= media.videoHeight || undefined;
+        updateTitle();
       }, {once: true});
-      img.src = mediaUrl(block.url);
-      header.append(img);
+    } else {
+      media.alt = '';
+      media.loading = 'lazy';
+      media.addEventListener('load', () => {
+        block.width ||= media.naturalWidth || undefined;
+        block.height ||= media.naturalHeight || undefined;
+        updateTitle();
+      }, {once: true});
     }
-    header.append(title);
+    media.src = mediaUrl(block.url);
+    updateTitle();
+    header.append(media, title);
     for (const [label, action, edge] of [
       ['↑', 'Move up', index === 0],
       ['↓', 'Move down', index === galleryBlocks.length - 1],
@@ -198,7 +259,7 @@ function renderGalleryPreview() {
       button.type = 'button';
       button.className = 'btn-mini';
       button.dataset.action = action;
-      button.setAttribute('aria-label', `${action} block ${index + 1}`);
+      button.setAttribute('aria-label', `${action} ${kind.toLowerCase()} ${index + 1}`);
       button.title = action;
       button.textContent = label;
       button.disabled = mediaBusy || edge;
@@ -213,26 +274,16 @@ function renderGalleryPreview() {
       layout.add(new Option(label, value));
     }
     bindBlockField(controls, layout, 'Layout', block, 'layout', index);
-    if (block.type === 'image') {
-      for (const [key, label] of [['caption', 'Caption'], ['alt', 'Image description (alt text)']]) {
-        const input = document.createElement('input');
-        input.type = 'text';
-        input.maxLength = 600;
-        bindBlockField(controls, input, label, block, key, index);
-      }
-    } else {
-      const heading = document.createElement('input');
-      heading.type = 'text';
-      heading.maxLength = 180;
-      bindBlockField(controls, heading, 'Heading (optional)', block, 'title', index);
-      const content = document.createElement('textarea');
-      content.rows = 3;
-      content.maxLength = 4000;
-      bindBlockField(controls, content, 'Text', block, 'text', index);
+    if (!isVideo) {
+      const input = document.createElement('input');
+      input.type = 'text';
+      input.maxLength = 600;
+      bindBlockField(controls, input, 'Image description (alt text)', block, 'alt', index);
     }
     item.append(controls);
     return item;
   }));
+  renderHomeReelPicker();
 }
 
 function bindBlockField(container, field, label, block, key, index) {
@@ -256,14 +307,8 @@ function moveBlock(index, action) {
   }
   renderGalleryPreview();
   const buttons = $('gallery-preview').children[destination]?.querySelectorAll('button:not(:disabled)');
-  (Array.from(buttons || []).find(button => button.dataset.action === action) || buttons?.[0] || $('add-text-block')).focus();
+  (Array.from(buttons || []).find(button => button.dataset.action === action) || buttons?.[0] || $('f-gallery-files')).focus();
 }
-
-$('add-text-block').addEventListener('click', () => {
-  galleryBlocks.push({type: 'text', title: '', text: '', layout: 'auto'});
-  renderGalleryPreview();
-  $(`gallery-${galleryBlocks.length - 1}-title`).focus();
-});
 
 // ---------------- CRUD ----------------
 async function loadProjects() {
@@ -274,6 +319,7 @@ async function loadProjects() {
 }
 
 function renderList(items) {
+  window._projects = items;
   $('count').textContent = items.length;
   const list = $('project-list');
   if (!items.length) { list.innerHTML = '<div class="empty-state">No projects yet. Add one on the left.</div>'; return; }
@@ -283,13 +329,14 @@ function renderList(items) {
       ? `style="background-image:url(${escapeHtml(JSON.stringify(cover))})"`
       : `style="background:linear-gradient(135deg,#FF6B35,#C2185B)"`;
     const featured = p.featured ? '<span class="badge">Homepage</span>' : '';
-    const {blocks, video} = readGallery(p.gallery);
+    const {blocks} = readGallery(p.gallery);
     const galCount = blocks.filter(block => block.type === 'image').length;
+    const videoCount = blocks.length - galCount;
     return `<div class="project-item">
         <div class="project-thumb" ${thumb}></div>
         <div class="project-meta">
           <div class="t">${escapeHtml(p.title)}${featured}</div>
-          <div class="s">${escapeHtml(p.category || '—')} · ${galCount} gallery img${video ? ' + video' : ''} · order ${escapeHtml(p.sort_order)}</div>
+          <div class="s">${escapeHtml(p.category || '—')} · ${galCount} images or GIFs${videoCount ? ' + ' + videoCount + ' video' + (videoCount === 1 ? '' : 's') : ''} · order ${escapeHtml(p.sort_order)}</div>
         </div>
         <div class="project-actions">
           <button class="btn-mini" data-edit="${escapeHtml(p.id)}">Edit</button>
@@ -297,7 +344,6 @@ function renderList(items) {
         </div>
       </div>`;
   }).join('');
-  window._projects = items;
 }
 
 $('project-list').addEventListener('click', event => {
@@ -317,20 +363,15 @@ function projectPayload() {
     featured: $('f-featured').checked,
     sort_order: parseInt($('f-sort').value, 10) || 0,
     hero_url: heroUrl || null,
-    gallery: writeGallery(galleryBlocks, videoUrl),
+    gallery: writeGallery(galleryBlocks, {summary: $('f-summary').value, note: $('f-note').value, homeReel: [...homeReel]}),
     client: $('f-client').value.trim(),
     timeline: $('f-timeline').value.trim(),
-    challenge: $('f-challenge').value.trim(),
-    strategy: $('f-strategy').value.trim(),
-    solution: $('f-solution').value.trim(),
-    impact: $('f-impact').value.trim(),
-    reflection: $('f-reflection').value.trim(),
   };
 }
 
 $('save-btn').addEventListener('click', async () => {
   if (mediaBusy) { setStatus('Please wait for the upload to finish.'); return; }
-  if (galleryImageCount() > MAX_GALLERY_IMAGES) { setStatus(`Please keep up to ${MAX_GALLERY_IMAGES} gallery images.`); return; }
+  if (galleryImageCount() > MAX_GALLERY_IMAGES) { setStatus(`Please keep up to ${MAX_GALLERY_IMAGES} images or GIFs.`); return; }
   const payload = projectPayload();
   if (!payload.title) { setStatus('Title is required.'); return; }
   const editId = $('edit-id').value;
@@ -340,7 +381,10 @@ $('save-btn').addEventListener('click', async () => {
     if (editId) {
       ({ error } = await sb.from('projects').update(payload).eq('id', editId));
     } else {
-      ({ error } = await sb.from('projects').insert(payload));
+      // Keep the original columns populated on insert for existing Supabase schemas.
+      ({ error } = await sb.from('projects').insert({
+        ...payload, challenge: '', strategy: '', solution: '', impact: '', reflection: ''
+      }));
     }
   } catch (err) { error = err; }
   finally { setMediaBusy(false); }
@@ -360,18 +404,15 @@ window.editProject = (id) => {
   $('f-featured').checked = !!p.featured;
   $('f-sort').value = p.sort_order || 0;
   heroUrl = p.hero_url || '';
-  const media = readGallery(p.gallery);
-  galleryBlocks = media.blocks;
-  videoUrl = media.video;
-  $('f-hero-file').value = ''; $('f-gallery-files').value = ''; $('f-video-file').value = '';
+  const {blocks, summary, note, homeReel: savedHomeReel = []} = readGallery(p.gallery);
+  galleryBlocks = blocks;
+  homeReel = new Set(savedHomeReel);
+  $('f-hero-file').value = ''; $('f-gallery-files').value = '';
   $('f-client').value = p.client || '';
   $('f-timeline').value = p.timeline || '';
-  $('f-challenge').value = p.challenge || '';
-  $('f-strategy').value = p.strategy || '';
-  $('f-solution').value = p.solution || '';
-  $('f-impact').value = p.impact || '';
-  $('f-reflection').value = p.reflection || '';
-  renderHeroPreview(); renderGalleryPreview(); renderVideoPreview();
+  $('f-summary').value = projectSummary(p, summary);
+  $('f-note').value = note;
+  renderHeroPreview(); renderGalleryPreview();
   $('form-title').textContent = 'Edit project';
   $('save-btn').textContent = 'Save changes';
   $('cancel-btn').classList.remove('hidden');
@@ -398,18 +439,14 @@ function resetForm() {
   $('f-sort').value = '0';
   heroUrl = '';
   galleryBlocks = [];
-  videoUrl = '';
-  $('f-video-file').value = '';
+  homeReel = new Set();
   $('f-hero-file').value = '';
   $('f-gallery-files').value = '';
   $('f-client').value = '';
   $('f-timeline').value = '';
-  $('f-challenge').value = '';
-  $('f-strategy').value = '';
-  $('f-solution').value = '';
-  $('f-impact').value = '';
-  $('f-reflection').value = '';
-  renderHeroPreview(); renderGalleryPreview(); renderVideoPreview();
+  $('f-summary').value = '';
+  $('f-note').value = '';
+  renderHeroPreview(); renderGalleryPreview();
   $('form-title').textContent = 'Add project';
   $('save-btn').textContent = 'Add project';
   $('cancel-btn').classList.add('hidden');
