@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>Forma Admin</title>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/admin.css?v=20261205-portfolio">
+<link rel="stylesheet" href="/admin.css?v=20261207-image-picker">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2"></script>
 </head>
 <body>
@@ -38,10 +38,10 @@
       <h2 id="form-title">Add project</h2>
       <input type="hidden" id="edit-id" />
 
-      <label>Title</label>
+      <label for="f-title">Title</label>
       <input id="f-title" type="text" placeholder="e.g. Raspberry Potion" />
 
-      <label>Category</label>
+      <label for="f-category">Category</label>
       <input id="f-category" type="text" placeholder="e.g. Packaging" />
 
       <label class="checkbox">
@@ -49,55 +49,46 @@
         Show on homepage highlights
       </label>
 
-      <label>Display order <span class="muted">(lower = first)</span></label>
+      <label for="f-sort">Display order <span class="muted">(lower = first)</span></label>
       <input id="f-sort" type="number" value="0" />
 
-      <label>Hero image</label>
+      <label for="f-hero-file">Cover image</label>
       <div id="hero-preview" class="hero-preview empty">No hero image</div>
       <input id="f-hero-file" type="file" accept="image/*" />
 
-      <h3 class="section-divider">Case study details</h3>
+      <h3 class="section-divider">Project introduction</h3>
 
-      <label>Client</label>
+      <label for="f-client">Client</label>
       <input id="f-client" type="text" placeholder="e.g. Potion Wellness Co." />
 
-      <label>Timeline</label>
+      <label for="f-timeline">Timeline</label>
       <input id="f-timeline" type="text" placeholder="e.g. Aug – Oct 2024" />
 
-      <label>The Challenge</label>
-      <textarea id="f-challenge" rows="3" placeholder="What problem were we solving?"></textarea>
+      <label for="f-summary">Project summary</label>
+      <textarea id="f-summary" rows="4" maxlength="500" aria-describedby="summary-help"
+        placeholder="Introduce the project in one short paragraph."></textarea>
+      <p id="summary-help" class="muted">Up to 500 characters.</p>
 
-      <label>Strategy</label>
-      <textarea id="f-strategy" rows="3" placeholder="How did we approach it?"></textarea>
+      <h3 class="section-divider">Gallery</h3>
+      <label for="f-gallery-files">Add photos, GIFs or videos</label>
+      <input id="f-gallery-files" type="file" accept="image/*,video/mp4,video/webm,.gif,.mp4,.webm" multiple
+        aria-describedby="gallery-help gallery-count" />
+      <p id="gallery-help" class="muted">MP4 or WebM videos up to 50 MB each. Use the arrows to reorder the gallery.</p>
+      <p id="gallery-count" class="gallery-count" aria-live="polite">0 / 15 images or GIFs</p>
+      <ol id="gallery-preview" class="gallery-preview" aria-label="Gallery media"></ol>
 
-      <h3 class="section-divider">Gallery layout</h3>
-      <p id="gallery-help" class="muted">Use Auto to size rows from the images. Choose Full row or Pair for individual blocks. The arrows set the order on every screen.</p>
-      <p id="gallery-count" class="gallery-count" aria-live="polite">0 / 15 images</p>
-      <ol id="gallery-preview" class="gallery-preview" aria-label="Gallery blocks"></ol>
-      <label for="f-gallery-files">Add gallery images</label>
-      <input id="f-gallery-files" type="file" accept="image/*" multiple aria-describedby="gallery-count gallery-help" />
-      <div class="gallery-tools">
-        <button id="add-text-block" class="btn-mini" type="button">Add text block</button>
-        <button id="preview-project" class="btn-mini" type="button">Preview project</button>
+      <h3 id="home-reel-heading" class="section-divider">Homepage animation</h3>
+      <p id="home-reel-help" class="muted">Choose the images you want to show and save the project. The homepage plays your selections from all projects. If you leave every project unselected, it uses wide images automatically. For an edge-to-edge fit, use 2:1 images such as 1600 × 800 px.</p>
+      <div id="home-reel-picker" class="home-reel-picker" role="group" aria-labelledby="home-reel-heading" aria-describedby="home-reel-help">
+        <p class="muted">Add a cover or gallery image to make a selection.</p>
       </div>
 
-      <label for="f-video-file">Project video <span class="muted">(optional, MP4 or WebM, up to 50 MB)</span></label>
-      <div id="video-preview" class="video-preview"></div>
-      <input id="f-video-file" type="file" accept="video/mp4,video/webm,.mp4,.webm" />
-      <button id="remove-video-btn" class="btn-mini hidden" type="button">Remove video</button>
-      <p class="muted">Keep this page open until the upload finishes, then save the project.</p>
-
-      <label>The Solution</label>
-      <textarea id="f-solution" rows="3" placeholder="What did we deliver?"></textarea>
-
-      <label>Impact</label>
-      <textarea id="f-impact" rows="3" placeholder="Results, numbers, outcomes"></textarea>
-
-      <label>Reflection</label>
-      <textarea id="f-reflection" rows="3" placeholder="What we learned"></textarea>
+      <label class="closing-note-label" for="f-note">Closing note <span class="muted">(optional)</span></label>
+      <textarea id="f-note" rows="3" placeholder="Add any text you want to show after the gallery."></textarea>
 
       <div class="row">
         <button id="save-btn" class="btn btn-primary">Add project</button>
+        <button id="preview-project" class="btn btn-ghost" type="button">Preview project</button>
         <button id="cancel-btn" class="btn btn-ghost hidden">Cancel</button>
       </div>
       <div id="form-status" class="status" role="status" aria-live="polite"></div>
@@ -129,7 +120,7 @@
   <iframe id="preview-frame" title="Project page preview"></iframe>
 </dialog>
 
-<script src="/project-gallery.js?v=20261205-portfolio"></script>
-<script src="/admin.js?v=20261205-portfolio"></script>
+<script src="/project-gallery.js?v=20261207-image-picker"></script>
+<script src="/admin.js?v=20261207-image-picker"></script>
 </body>
 </html>
