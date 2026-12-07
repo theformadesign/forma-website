@@ -1,6 +1,6 @@
 (function () {
   'use strict';
-  const {read, mediaUrl, limit} = window.FormaGallery;
+  const {read, mediaUrl, projectSummary, reelImages, isWideReelImage, limit} = window.FormaGallery;
   const config = window.formaProjectsConfig;
   const $ = id => document.getElementById(id);
   const workGrid = $('work-projects-grid');
@@ -130,6 +130,150 @@
     home.closest('section').hidden = !featured.length;
   }
 
+  function homeReelFrames() {
+    const galleries = projects.map(project => {
+      const {blocks, homeReel = []} = read(project.gallery);
+      const selected = new Set(homeReel);
+      return reelImages(project.hero_url, blocks).map(picture => ({
+        ...picture,
+        project,
+        selected: selected.has(picture.url),
+        alt: picture.alt || (picture.cover ? project.title + ' project cover' : project.title)
+      }));
+    });
+    const curated = galleries.some(gallery => gallery.some(frame => frame.selected));
+    const eligible = galleries.map(gallery => gallery.filter(frame => curated ? frame.selected :
+      !frame.width || !frame.height || isWideReelImage(frame.width, frame.height)));
+    const frames = [];
+    const seen = new Set();
+    const depth = Math.max(0, ...eligible.map(gallery => gallery.length));
+    // Show something from each project before returning for its next picture.
+    for (let index = 0; index < depth; index++) {
+      for (const gallery of eligible) {
+        const frame = gallery[index];
+        if (!frame || seen.has(frame.url)) continue;
+        seen.add(frame.url);
+        frames.push(frame);
+      }
+    }
+    return {frames, curated};
+  }
+
+  function startHomeReel() {
+    const {frames, curated} = homeReelFrames();
+    if (!frames.length) return;
+    const home = $('page-home');
+    const quote = $('home-quote');
+    const pin = $('home-quote-pin');
+    const reel = $('home-reel');
+    const stage = $('home-reel-stage');
+    const link = $('home-reel-frame');
+    const isGif = frame => /\.gif(?:[?#]|$)/i.test(frame.url);
+    const observeViewport = 'IntersectionObserver' in window;
+    const clamp = value => Math.max(0, Math.min(1, value));
+    let inView = !observeViewport;
+    let shown;
+    let timer;
+    let loading = false;
+    let linkFocused = false;
+    let scrollPending = false;
+
+    function updateQuote() {
+      if (scrollPending || reel.hidden || !home.classList.contains('active')) return;
+      scrollPending = true;
+      window.requestAnimationFrame(() => {
+        scrollPending = false;
+        if (reel.hidden || !home.classList.contains('active')) return;
+        const styles = window.getComputedStyle(quote);
+        const topPadding = parseFloat(styles.paddingTop);
+        const travel = quote.clientHeight - pin.offsetHeight - topPadding - parseFloat(styles.paddingBottom);
+        const distance = pin.getBoundingClientRect().top - quote.getBoundingClientRect().top - topPadding;
+        const progress = travel > 1 ? clamp(distance / travel) : 1;
+        const reveal = clamp((progress - .46) / .36);
+        quote.style.setProperty('--reel-open', (1 - progress) ** 2);
+        quote.style.setProperty('--quote-reveal', reveal);
+        quote.style.setProperty('--quote-offset', (1 - reveal) * 15 + 'px');
+      });
+    }
+
+    function nextFrame() {
+      if (motion.matches) return !shown && frames.find(frame => !isGif(frame));
+      if (!shown) return frames[0];
+      if (linkFocused || frames.length < 2) return;
+      return frames[(frames.indexOf(shown) + 1) % frames.length];
+    }
+
+    function canShowFrame() {
+      return inView && !document.hidden && home.classList.contains('active');
+    }
+
+    async function showFrame(frame) {
+      loading = true;
+      const photo = element('img');
+      photo.alt = frame.alt;
+      photo.decoding = 'async';
+      photo.src = frame.url;
+      let skip = false;
+      try {
+        await photo.decode();
+        skip = !curated && !isWideReelImage(photo.naturalWidth, photo.naturalHeight);
+        if (!skip && canShowFrame() && nextFrame() === frame) {
+          shown = frame;
+          const slide = element('span', 'home-reel-slide');
+          slide.style.setProperty('--reel-image', `url(${JSON.stringify(frame.url)})`);
+          slide.append(photo);
+          link.href = '/work/' + encodeURIComponent(frame.project.id);
+          link.setAttribute('aria-label', 'View project: ' + frame.project.title);
+          const previous = link.lastElementChild;
+          if (previous && !motion.matches) link.replaceChildren(previous, slide);
+          else link.replaceChildren(slide);
+        }
+      } catch {
+        skip = true;
+      } finally {
+        if (skip) frames.splice(frames.indexOf(frame), 1);
+        loading = false;
+        schedule(skip);
+      }
+    }
+
+    function schedule(skipDelay = false) {
+      clearTimeout(timer);
+      const next = nextFrame();
+      reel.hidden = !shown && !next;
+      quote.classList.toggle('has-reel', !reel.hidden);
+      if (!next || loading || !canShowFrame()) return;
+      if (shown && skipDelay !== true) timer = setTimeout(() => showFrame(next), 1450);
+      else showFrame(next);
+    }
+
+    routeLink(link, () => shown && window.formaOpenProject(shown.project.id));
+    link.addEventListener('focus', () => { linkFocused = true; schedule(); });
+    link.addEventListener('blur', () => { linkFocused = false; schedule(); });
+    if (observeViewport) {
+      new IntersectionObserver(([entry]) => {
+        inView = entry.isIntersecting;
+        schedule();
+      }, {rootMargin: '120px 0px', threshold: .02}).observe(stage);
+    }
+    document.addEventListener('visibilitychange', schedule);
+    document.addEventListener('forma:pagechange', () => { schedule(); updateQuote(); });
+    window.addEventListener('scroll', updateQuote, {passive: true});
+    window.addEventListener('resize', updateQuote);
+    motion.addEventListener?.('change', () => {
+      if (motion.matches && shown && isGif(shown)) {
+        shown = undefined;
+        link.replaceChildren();
+        link.removeAttribute('href');
+        link.removeAttribute('aria-label');
+      }
+      schedule();
+      updateQuote();
+    });
+    schedule();
+    updateQuote();
+  }
+
   const reveal = 'IntersectionObserver' in window ? new IntersectionObserver(entries => {
     for (const entry of entries) {
       if (!entry.isIntersecting) continue;
@@ -138,21 +282,25 @@
     }
   }, {threshold: 0.02}) : null;
 
-  function showCaseFields(id, p, names) {
-    let filled = false;
-    for (const name of names) {
+  function showProjectOverview(project, savedSummary) {
+    const summary = projectSummary(project, savedSummary);
+    const paragraph = $('pp-summary');
+    paragraph.textContent = summary;
+    paragraph.hidden = !summary;
+    const hasFacts = ['client', 'timeline'].map(name => {
       const field = $('pp-' + name);
-      const value = String(p[name] || '').trim();
+      const value = String(project[name] || '').trim();
       field.textContent = value;
       field.parentElement.hidden = !value;
-      filled ||= !!value;
-    }
-    $(id).hidden = !filled;
+      return Boolean(value);
+    }).some(Boolean);
+    $('pp-facts').hidden = !hasFacts;
+    $('pp-overview').hidden = !summary && !hasFacts;
   }
 
   function layoutGallery(items) {
     const wide = item => item.block.layout === 'wide' ||
-      (item.block.layout === 'auto' && (item.block.type === 'text' || item.ratio >= 1.55));
+      (item.block.layout === 'auto' && item.ratio >= 1.55);
     for (let i = 0; i < items.length; i++) {
       const item = items[i];
       const next = items[i + 1];
@@ -166,43 +314,53 @@
         next.node.style.setProperty('--span', 12 - span);
         i++;
       } else {
-        item.node.style.setProperty('--span', item.block.type === 'text' ? '12' : item.ratio < 0.9 ? '7' : '9');
+        item.node.style.setProperty('--span', item.ratio < 0.9 ? '7' : '9');
       }
     }
   }
 
   function renderGallery(p, blocks) {
-    const gallery = $('pp-quad-gallery');
+    const gallery = $('pp-gallery');
     for (const item of gallery.children) reveal?.unobserve(item);
     gallery.replaceChildren();
-    let count = 0;
+    let imageCount = 0;
+    let videoCount = 0;
     const items = [];
     for (const block of blocks) {
-      if (block.type === 'text') {
-        const node = element('div', 'gallery-entry gallery-text');
-        if (block.title) node.append(element('h2', '', block.title));
-        node.append(element('p', '', block.text));
-        items.push({node, block, ratio: 1});
-        continue;
+      const isVideo = block.type === 'video';
+      if (!isVideo && ++imageCount > limit) continue;
+      const node = element('figure', 'gallery-entry');
+      const media = isVideo
+        ? element('video')
+        : image(block.url, block.alt || p.title + ' · gallery image ' + imageCount);
+      const knownSize = block.width && block.height;
+      const ratio = knownSize ? block.width / block.height : isVideo ? 16 / 9 : 1.25;
+      const item = {node, block, ratio};
+      items.push(item);
+
+      if (knownSize) {
+        media.width = block.width;
+        media.height = block.height;
+        if (isVideo) media.style.setProperty('--media-aspect', String(ratio));
       }
-      if (++count > limit) continue;
-      const node = element('figure', 'gallery-entry gallery-image');
-      const img = image(block.url, block.alt || (block.caption ? '' : p.title + ' · gallery image ' + count));
-      if (block.width && block.height) {
-        img.width = block.width;
-        img.height = block.height;
-      }
-      const item = {node, block, ratio: block.width && block.height ? block.width / block.height : 1.25};
-      const measure = () => {
-        if (!img.naturalWidth || !img.naturalHeight) return;
-        item.ratio = img.naturalWidth / img.naturalHeight;
+      const measure = (width, height) => {
+        if (!width || !height || item.ratio === width / height) return;
+        item.ratio = width / height;
         layoutGallery(items);
       };
-      if (img.complete) queueMicrotask(measure);
-      else img.addEventListener('load', measure, {once: true});
-      node.append(img);
-      if (block.caption) node.append(element('figcaption', '', block.caption));
-      items.push(item);
+      if (isVideo) {
+        media.controls = true;
+        media.playsInline = true;
+        media.preload = 'metadata';
+        media.setAttribute('aria-label', p.title + ' · video ' + ++videoCount);
+        media.addEventListener('loadedmetadata', () => measure(media.videoWidth, media.videoHeight), {once: true});
+        media.src = block.url;
+      } else {
+        const measureImage = () => measure(media.naturalWidth, media.naturalHeight);
+        if (media.complete) queueMicrotask(measureImage);
+        else media.addEventListener('load', measureImage, {once: true});
+      }
+      node.append(media);
     }
     layoutGallery(items);
     gallery.hidden = !items.length;
@@ -219,22 +377,11 @@
     hero.replaceChildren();
     if (cover) hero.append(image(cover, p.title + ' project cover', true));
     hero.hidden = !cover;
-    showCaseFields('pp-overview', p, ['challenge', 'strategy', 'client', 'timeline']);
-    showCaseFields('pp-editorial', p, ['solution', 'impact', 'reflection']);
-    const {blocks, video} = read(p.gallery);
+    const {blocks, summary, note} = read(p.gallery);
+    showProjectOverview(p, summary);
     renderGallery(p, blocks);
-    const videoContainer = $('pp-video');
-    videoContainer.replaceChildren();
-    videoContainer.hidden = !video;
-    if (video) {
-      const player = element('video');
-      player.src = video;
-      player.controls = true;
-      player.playsInline = true;
-      player.preload = 'metadata';
-      player.setAttribute('aria-label', p.title + ' project video');
-      videoContainer.append(player);
-    }
+    $('pp-note-text').textContent = note;
+    $('pp-note').hidden = !note;
 
     const otherProjects = projects.filter(item => item.id !== p.id);
     const related = window.formaDraftPreview ? [] : [
@@ -272,6 +419,7 @@
       renderHome();
       renderFilters();
       renderWork();
+      startHomeReel();
       if (/^\/work\//.test(location.pathname)) window.formaReadRoute();
     } catch (error) {
       console.error('[Forma] Projects could not load', error);
